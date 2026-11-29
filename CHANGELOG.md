@@ -7,6 +7,8 @@ mod's `revision` in `mod.json` is MAJOR * 10000 + MINOR * 100 + PATCH.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-11-30
+
 ### Added
 - Warehouses: the same noise and pollution card in the warehouse window, on
   top above the stocks. It shows the warehouse's own emission, which follows
