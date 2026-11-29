@@ -812,6 +812,21 @@ test("modinfo description: every language, in the game's terms", function()
 		for j = 2, #want do
 			assert(found[i].text:find(want[j], 1, true), lang .. " doesn't name " .. want[j])
 		end
+		-- zh_TW's depot (倉庫) is part of its warehouse (貨物倉庫), so the
+		-- plain find above passes on the warehouse alone; look for the depot
+		-- once every warehouse is cut out, so dropping the depot still fails
+		local depot, warehouse = want[4], want[5]
+		if warehouse:find(depot, 1, true) then
+			local rest = {}
+			local from = 1
+			while true do
+				local at, stop = found[i].text:find(warehouse, from, true)
+				rest[#rest + 1] = found[i].text:sub(from, (at or 0) - 1)
+				if not at then break end
+				from = stop + 1
+			end
+			assert(table.concat(rest, "\0"):find(depot, 1, true), lang .. " doesn't name " .. depot .. " outside " .. warehouse)
+		end
 	end
 	assert(found[1].text:find("License: MIT", 1, true)
 		and found[1].text:find(GITHUB, 1, true), "licence and source link")
