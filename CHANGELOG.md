@@ -7,6 +7,15 @@ mod's `revision` in `mod.json` is MAJOR * 10000 + MINOR * 100 + PATCH.
 
 ## [Unreleased]
 
+### Added
+- Warehouses: the same noise and pollution card in the warehouse window, on
+  top above the stocks. It shows the warehouse's own emission, which follows
+  how full its stocks are; parts that a mod adds to the warehouse's
+  construction (e.g. a station) are not added to it.
+
+### Changed
+- The summary and the description in every language name warehouses too.
+
 ## [1.0.1] - 2026-11-22
 
 ### Changed

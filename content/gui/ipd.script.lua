@@ -1,12 +1,14 @@
--- Industry and maintenance-building window plugins: a "Current Noise /
--- Current Pollution" card.
+-- Industry, warehouse and maintenance-building window plugins: a "Current
+-- Noise / Current Pollution" card.
 --
 -- The industry window collects its content through the base
--- IndustryEowExtensionPoint (gui/entity_window/industry/industry.tl) and
--- depots / maintenance stations through MaintenanceStationEowExtensionPoint
+-- IndustryEowExtensionPoint (gui/entity_window/industry/industry.tl),
+-- warehouses through WarehouseEowExtensionPoint
+-- (gui/entity_window/warehouse/warehouse.tl) and depots / maintenance
+-- stations through MaintenanceStationEowExtensionPoint
 -- (gui/entity_window/maintenance_station/maintenance_station.tl), so these
--- are regular react-plugins (ipd.res.lua, ipd_maintenance.res.lua) and
--- nothing in the base is overridden.
+-- are regular react-plugins (ipd.res.lua, ipd_warehouse.res.lua,
+-- ipd_maintenance.res.lua) and nothing in the base is overridden.
 --
 -- The numbers are the EMISSION_EMITTER powers the emissions game script
 -- (game_mechanics/emission/emissions.script.tl) writes. For an industry it
@@ -16,7 +18,11 @@
 -- its own card. For a depot it rewrites only the VEHICLE_DEPOT entity's own
 -- emitter from the maintenance pool usage, so that emitter alone is shown:
 -- a modded construction may bundle a depot with other emitting parts (e.g.
--- a station) whose emission is not the depot's.
+-- a station) whose emission is not the depot's. Warehouses work the same
+-- way: the script drives the WAREHOUSE entity's own emitter from how full
+-- its stocks are, and the warehouse's construction carries no emitter of
+-- its own (a mod such as a drive-in warehouse adds a station to it, whose
+-- emission is not the warehouse's either).
 local react = ug_require "::/gui/main/react.lua"
 local builtin = ug_require "::/gui/main/builtin.lua"
 local engine_react_util = ug_require "::/gui/main/engine_react_util.tl"
@@ -24,6 +30,7 @@ local content_card = ug_require "::/gui/main/content_card.tl"
 local entity_window_util = ug_require "::/gui/entity_window/entity_window_util.tl"
 local industry_eow = ug_require "::/gui/entity_window/industry/industry_eow.script.tl"
 local maintenance_station_eow = ug_require "::/gui/entity_window/maintenance_station/maintenance_station_eow.script.tl"
+local warehouse_eow = ug_require "::/gui/entity_window/warehouse/warehouse_eow.script.tl"
 local core = require "hummer_industry_pollution_display::/gui/ipd_core.lua"
 
 local function log(msg)
@@ -66,9 +73,10 @@ local function readIndustryEmissions(entityId)
 	return core.sumEmissions(emitters)
 end
 
--- The depot window's entity is the VEHICLE_DEPOT entity, the one emitter the
--- emissions script drives for depots (see the header).
-local function readDepotEmissions(entityId)
+-- The depot window's entity is the VEHICLE_DEPOT entity and the warehouse
+-- window's the WAREHOUSE entity: for both, the one emitter the emissions
+-- script drives is that entity's own (see the header).
+local function readOwnEmissions(entityId)
 	if not api.engine.entityExists(entityId) then
 		return core.sumEmissions({})
 	end
@@ -77,8 +85,8 @@ local function readDepotEmissions(entityId)
 	end))
 end
 
--- Both windows hand their plugins the same fields (entityId, gameCtx,
--- showCalloutOnRightSide), so one recipe body serves both extension points.
+-- All three windows hand their plugins the same fields (entityId, gameCtx,
+-- showCalloutOnRightSide), so one recipe body serves every extension point.
 local function makeEmissionsRecipe(kind, readEmissions)
 	return function(a, b)
 		local params = core.unwrapParams(a, b)
@@ -120,9 +128,14 @@ if not IndustryEmissionsPlugin then
 	log("plugin recipe not registered")
 end
 
-local MaintenanceStationEmissionsPlugin = react.RegisterPluginRecipe(maintenance_station_eow.MaintenanceStationEowExtensionPoint, "MaintenanceStationEmissionsPlugin", makeEmissionsRecipe("depot", readDepotEmissions))
+local MaintenanceStationEmissionsPlugin = react.RegisterPluginRecipe(maintenance_station_eow.MaintenanceStationEowExtensionPoint, "MaintenanceStationEmissionsPlugin", makeEmissionsRecipe("depot", readOwnEmissions))
 if not MaintenanceStationEmissionsPlugin then
 	log("maintenance station plugin recipe not registered")
+end
+
+local WarehouseEmissionsPlugin = react.RegisterPluginRecipe(warehouse_eow.WarehouseEowExtensionPoint, "WarehouseEmissionsPlugin", makeEmissionsRecipe("warehouse", readOwnEmissions))
+if not WarehouseEmissionsPlugin then
+	log("warehouse plugin recipe not registered")
 end
 
 -- Entry point of a .script.lua resource: the engine (loaderHelper:useFn)
@@ -133,5 +146,6 @@ function data()
 	return {
 		IndustryEmissionsPlugin = IndustryEmissionsPlugin,
 		MaintenanceStationEmissionsPlugin = MaintenanceStationEmissionsPlugin,
+		WarehouseEmissionsPlugin = WarehouseEmissionsPlugin,
 	}
 end

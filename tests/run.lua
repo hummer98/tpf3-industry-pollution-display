@@ -159,25 +159,29 @@ local stubs = {
 	["::/gui/entity_window/entity_window_util.tl"] = { NoiseAndPollution = "NoiseAndPollutionRecipe" },
 	["::/gui/entity_window/industry/industry_eow.script.tl"] = { IndustryEowExtensionPoint = { id = "::IndustryEowExtensionPoint" } },
 	["::/gui/entity_window/maintenance_station/maintenance_station_eow.script.tl"] = { MaintenanceStationEowExtensionPoint = { id = "::MaintenanceStationEowExtensionPoint" } },
+	["::/gui/entity_window/warehouse/warehouse_eow.script.tl"] = { WarehouseEowExtensionPoint = { id = "::WarehouseEowExtensionPoint" } },
 }
 ug_require = function(path)
 	return assert(stubs[path], "unexpected ug_require: " .. tostring(path))
 end
 
 local exports = {}
-test("script: registers the industry and maintenance station plugins, exports via data()", function()
+test("script: registers the industry, maintenance station and warehouse plugins, exports via data()", function()
 	local chunk = assert(loadfile(root .. "/content/gui/ipd.script.lua"))
 	local chunkReturn = chunk()
 	eq(chunkReturn, nil, "a .script.lua must not return a value")
 	eq(type(data), "function", "global data() must be defined")
 	exports = data()
-	eq(#registered, 2)
+	eq(#registered, 3)
 	eq(registered[1].ep.id, "::IndustryEowExtensionPoint")
 	eq(registered[1].name, "IndustryEmissionsPlugin")
 	eq(registered[2].ep.id, "::MaintenanceStationEowExtensionPoint")
 	eq(registered[2].name, "MaintenanceStationEmissionsPlugin")
 	eq(type(exports.IndustryEmissionsPlugin), "function")
+	eq(registered[3].ep.id, "::WarehouseEowExtensionPoint")
+	eq(registered[3].name, "WarehouseEmissionsPlugin")
 	eq(type(exports.MaintenanceStationEmissionsPlugin), "function")
+	eq(type(exports.WarehouseEmissionsPlugin), "function")
 end)
 
 -- The res files are what the engine actually reads: each must name an
@@ -194,6 +198,7 @@ test("res: each plugin resource points at its extension point and an existing ex
 	for _, c in ipairs({
 		{ file = "ipd.res.lua", ep = "::IndustryEowExtensionPoint", export = "IndustryEmissionsPlugin" },
 		{ file = "ipd_maintenance.res.lua", ep = "::MaintenanceStationEowExtensionPoint", export = "MaintenanceStationEmissionsPlugin" },
+		{ file = "ipd_warehouse.res.lua", ep = "::WarehouseEowExtensionPoint", export = "WarehouseEmissionsPlugin" },
 	}) do
 		local r = loadRes(c.file)
 		eq(r.type, "react-plugin " .. c.ep, c.file)
@@ -203,6 +208,9 @@ test("res: each plugin resource points at its extension point and an existing ex
 	end
 	-- Between the base maintenance pool (20) and balance (30) cards.
 	eq(loadRes("ipd_maintenance.res.lua").data.order, 25)
+	-- Above the base stocks (20), like the industry card (15).
+	eq(loadRes("ipd_warehouse.res.lua").data.order, 15)
+	eq(loadRes("ipd.res.lua").data.order, 15)
 end)
 
 local function render(entityId, params)
@@ -410,16 +418,135 @@ test("depot: params may arrive after a react ref (first/last plugin)", function(
 end)
 
 ------------------------------------------------------------------------
+-- warehouse window
+------------------------------------------------------------------------
+local function renderWarehouse(entityId, extra)
+	cards = {}
+	local params = { entityId = entityId, gameCtx = { warehouse = true }, showCalloutOnRightSide = true }
+	for k, v in pairs(extra or {}) do params[k] = v end
+	return exports.WarehouseEmissionsPlugin(params)
+end
+
+-- As measured in game: the WAREHOUSE entity carries the emitter, its
+-- construction (warehouse.con) carries none and has no subconstruction
+-- worth summing.
+test("warehouse: the warehouse entity's own emitter becomes a NoiseAndPollution card", function()
+	world = {
+		entities = { [300] = true },
+		sub2con = { [300] = 70 },
+		con = { [70] = { subconstructions = {} } },
+		emitters = { [300] = { noisePower = 26.6, pollutionPower = 120.4 } },
+	}
+	logs = {}
+	local node = renderWarehouse(300, { state = { isModifiable = true } })
+	eq(node.kind, "BoxLayout")
+	eq(node.p.meta.class, "box-plugin-vertical-space")
+	eq(#cards, 1)
+	eq(cards[1].recipeAndParamPermanent.recipe, "NoiseAndPollutionRecipe")
+	eq(cards[1].recipeAndParamPermanent.param.noise, 27)
+	eq(cards[1].recipeAndParamPermanent.param.pollution, 120)
+	eq(cards[1].gameCtx.warehouse, true)
+	eq(cards[1].showOnRightSide, true)
+	eq(node.p.children[1].kind, "ContentCard")
+	eq(#logs, 0, "unexpected log: " .. tostring(logs[1]))
+end)
+
+test("warehouse: follows the stock fill through the step state", function()
+	world = { entities = { [300] = true }, sub2con = { [300] = 70 }, con = { [70] = {} }, emitters = { [300] = { noisePower = 20, pollutionPower = 100 } } }
+	renderWarehouse(300)
+	world.emitters[300] = { noisePower = 40, pollutionPower = 151 }
+	local r = stepStateFn()
+	eq(r.noise, 40)
+	eq(r.pollution, 151)
+end)
+
+-- e.g. a drive-in warehouse: its construction also holds a station, which
+-- is not part of the warehouse's emission
+test("warehouse: only the warehouse entity, not other parts of its construction", function()
+	world = {
+		entities = { [300] = true, [310] = true },
+		sub2con = { [300] = 70, [310] = 70 },
+		con = { [70] = { subconstructions = { 310, 300 } } },
+		emitters = { [300] = { noisePower = 30, pollutionPower = 140 }, [310] = { noisePower = 99, pollutionPower = 99 } },
+	}
+	renderWarehouse(300)
+	eq(#cards, 1)
+	eq(cards[1].recipeAndParamPermanent.param.noise, 30)
+	eq(cards[1].recipeAndParamPermanent.param.pollution, 140)
+end)
+
+test("warehouse: no emitter / vanished / nil entity -> no card, nothing logged", function()
+	logs = {}
+	world = { entities = { [300] = true }, sub2con = {}, con = {}, emitters = {} }
+	renderWarehouse(300); eq(#cards, 0)
+	world = { entities = {}, sub2con = {}, con = {}, emitters = {} }
+	local node = renderWarehouse(300); eq(#cards, 0); eq(node.p.children[1], nil)
+	node = renderWarehouse(nil); eq(#cards, 0); eq(node.p.children[1], nil)
+	eq(#logs, 0, "unexpected log: " .. tostring(logs[1]))
+end)
+
+-- The engine hands out components as userdata, not tables: the fields must
+-- be read through the __index of that userdata.
+test("warehouse: a userdata emitter is read through its __index", function()
+	local emitter = newproxy(true)
+	getmetatable(emitter).__index = function(_, k)
+		return ({ noisePower = 33.5, pollutionPower = 101.2 })[k]
+	end
+	world = { entities = { [300] = true }, sub2con = {}, con = {}, emitters = { [300] = emitter } }
+	logs = {}
+	renderWarehouse(300)
+	eq(#cards, 1)
+	eq(cards[1].recipeAndParamPermanent.param.noise, 34)
+	eq(cards[1].recipeAndParamPermanent.param.pollution, 101)
+	eq(#logs, 0, "unexpected log: " .. tostring(logs[1]))
+end)
+
+test("warehouse: a userdata emitter that throws on a field -> no card, one log line", function()
+	local emitter = newproxy(true)
+	getmetatable(emitter).__index = function(_, k) error("no member " .. k) end
+	world = { entities = { [300] = true }, sub2con = {}, con = {}, emitters = { [300] = emitter } }
+	logs = {}
+	renderWarehouse(300)
+	stepStateFn(); stepStateFn()
+	eq(#cards, 0)
+	eq(#logs, 1)
+	assert(logs[1]:find("^%[IPD%] emission read failed: .*no member"), logs[1])
+end)
+
+test("warehouse: params may arrive after a react ref (first/last plugin)", function()
+	world = { entities = { [300] = true }, sub2con = {}, con = {}, emitters = { [300] = { noisePower = 1, pollutionPower = 5 } } }
+	cards = {}
+	exports.WarehouseEmissionsPlugin({ is_react_ref_info = true }, { entityId = 300, gameCtx = {}, showCalloutOnRightSide = false })
+	eq(#cards, 1)
+	eq(cards[1].recipeAndParamPermanent.param.pollution, 5)
+end)
+
+test("warehouse: a throwing read renders no card and logs", function()
+	world = {
+		entities = { [300] = true },
+		sub2con = {}, con = {},
+		emitters = { [300] = { noisePower = 1, pollutionPower = 2 } },
+		throwOnEmitter = "warehouse read failed",
+	}
+	logs = {}
+	renderWarehouse(300)
+	stepStateFn()
+	eq(#cards, 0)
+	eq(#logs, 1)
+	assert(logs[1]:find("warehouse read failed", 1, true), logs[1])
+end)
+
+------------------------------------------------------------------------
 -- logging: failures only
 ------------------------------------------------------------------------
--- A fresh load from the first render on: a working industry and depot,
+-- A fresh load from the first render on: a working industry, depot and warehouse,
 -- read every step, must log nothing at all.
-test("a working industry and depot log nothing, step after step", function()
+test("a working industry, depot and warehouse log nothing, step after step", function()
 	world = {
-		entities = { [100] = true, [200] = true },
-		sub2con = { [100] = 50, [200] = 60 },
-		con = { [50] = { subconstructions = { 100 } }, [60] = { subconstructions = { 200 } } },
-		emitters = { [100] = { noisePower = 6, pollutionPower = 11 }, [200] = { noisePower = 2, pollutionPower = 3 } },
+		entities = { [100] = true, [200] = true, [300] = true },
+		sub2con = { [100] = 50, [200] = 60, [300] = 70 },
+		con = { [50] = { subconstructions = { 100 } }, [60] = { subconstructions = { 200 } }, [70] = {} },
+		emitters = { [100] = { noisePower = 6, pollutionPower = 11 }, [200] = { noisePower = 2, pollutionPower = 3 }, [300] = { noisePower = 20, pollutionPower = 100 } },
 	}
 	logs = {}
 	registered = {}
@@ -432,7 +559,9 @@ test("a working industry and depot log nothing, step after step", function()
 	stepStateFn()
 	fresh.MaintenanceStationEmissionsPlugin({ entityId = 200, gameCtx = {}, showCalloutOnRightSide = true })
 	stepStateFn()
-	eq(#cards, 2)
+	fresh.WarehouseEmissionsPlugin({ entityId = 300, gameCtx = {}, showCalloutOnRightSide = true })
+	stepStateFn()
+	eq(#cards, 3)
 	eq(#logs, 0, "unexpected log: " .. tostring(logs[1]))
 end)
 
@@ -654,22 +783,23 @@ local function sections(text)
 end
 
 -- the game's own words (base.mo "Noise", "Pollution", "Depot"), or players
--- won't recognise what the card is about; every section names the depot too,
--- since that window is the less obvious half of the mod
+-- won't recognise what the card is about; every section names the depot and
+-- the warehouse (base.mo "Warehouse") too, since those windows are the less
+-- obvious part of the mod
 local OFFICIAL = {
-	en = { "English", "noise", "pollution", "depot" },
-	ja = { "日本語", "騒音", "公害", "車庫" },
-	de = { "Deutsch", "Lärm", "Verschmutzung", "Depot" },
-	es = { "Español", "ruido", "polución", "depósito" },
-	fr = { "Français", "bruit", "pollution", "dépôt" },
-	it = { "Italiano", "rumore", "inquinamento", "deposit" },
-	ko = { "한국어", "소음", "공해", "차고지" },
-	nl = { "Nederlands", "geluidsoverlast", "vervuiling", "depot" },
-	pl = { "Polski", "hałas", "zanieczyszcz", "baz" },
-	pt_BR = { "Português (Brasil)", "barulho", "poluição", "pátio" },
-	ru = { "Русский", "шум", "загрязнени", "депо" },
-	zh_CN = { "简体中文", "噪音", "污染", "车库" },
-	zh_TW = { "繁體中文", "噪音", "汙染", "倉庫" },
+	en = { "English", "noise", "pollution", "depot", "warehouse" },
+	ja = { "日本語", "騒音", "公害", "車庫", "貨物倉庫" },
+	de = { "Deutsch", "Lärm", "Verschmutzung", "Depot", "Lager" },
+	es = { "Español", "ruido", "polución", "depósito", "almac" },
+	fr = { "Français", "bruit", "pollution", "dépôt", "entrepôt" },
+	it = { "Italiano", "rumore", "inquinamento", "deposit", "magazzin" },
+	ko = { "한국어", "소음", "공해", "차고지", "창고" },
+	nl = { "Nederlands", "geluidsoverlast", "vervuiling", "depot", "opslagplaats" },
+	pl = { "Polski", "hałas", "zanieczyszcz", "baz", "magazyn" },
+	pt_BR = { "Português (Brasil)", "barulho", "poluição", "pátio", "armaz" },
+	ru = { "Русский", "шум", "загрязнени", "депо", "склад" },
+	zh_CN = { "简体中文", "噪音", "污染", "车库", "仓库" },
+	zh_TW = { "繁體中文", "噪音", "汙染", "倉庫", "貨物倉庫" },
 }
 
 test("modinfo description: every language, in the game's terms", function()
@@ -816,7 +946,7 @@ test("modId, folder name and every require / filePath prefix agree", function()
 	local folder = (root == "." and io.popen("pwd"):read("*l") or root):match("([^/]+)/?$")
 	if folder:match("_%d+$") then eq((folder:gsub("_%d+$", "")), modId, "folder name") end
 	local seen = 0
-	for _, name in ipairs({ "ipd.res.lua", "ipd_maintenance.res.lua", "ipd.script.lua", "ipd_core.lua" }) do
+	for _, name in ipairs({ "ipd.res.lua", "ipd_maintenance.res.lua", "ipd_warehouse.res.lua", "ipd.script.lua", "ipd_core.lua" }) do
 		local h = assert(io.open(root .. "/content/gui/" .. name))
 		local src = h:read("*a")
 		h:close()
@@ -825,8 +955,8 @@ test("modId, folder name and every require / filePath prefix agree", function()
 			seen = seen + 1
 		end
 	end
-	-- two res files and the script's require of the core
-	eq(seen, 3, "prefixed paths found")
+	-- three res files and the script's require of the core
+	eq(seen, 4, "prefixed paths found")
 end)
 
 print(string.format("\n%d passed, %d failed", passes, failures))

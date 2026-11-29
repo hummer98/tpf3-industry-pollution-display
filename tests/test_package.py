@@ -26,7 +26,8 @@ class PackageTest(unittest.TestCase):
         for want in ("mod.json", "strings.json", "_metadata/modinfo.json",
                      "_metadata/0.png", "content/gui/ipd.res.lua",
                      "content/gui/ipd.script.lua", "content/gui/ipd_core.lua",
-                     "content/gui/ipd_maintenance.res.lua"):
+                     "content/gui/ipd_maintenance.res.lua",
+                     "content/gui/ipd_warehouse.res.lua"):
             self.assertIn(want, names)
         for name in names:
             self.assertFalse(name.startswith(("docs/", "tests/", "tools/",
