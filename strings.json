@@ -1,54 +1,54 @@
 {
 	"en": {
 		"mod_name": "Noise & Pollution Display",
-		"mod_desc": "Adds a card with the current noise and pollution to the windows of industries, warehouses, depots and maintenance buildings."
+		"mod_desc": "Adds a card with the current noise and pollution to the windows of industries, warehouses, stations, depots and maintenance buildings."
 	},
 	"ja": {
 		"mod_name": "Noise & Pollution Display",
-		"mod_desc": "産業・貨物倉庫・車庫・メンテナンス用建物のウィンドウに、現在の騒音と公害を示すカードを追加します。"
+		"mod_desc": "産業・貨物倉庫・駅・車庫・メンテナンス用建物のウィンドウに、現在の騒音と公害を示すカードを追加します。"
 	},
 	"de": {
 		"mod_name": "Noise & Pollution Display",
-		"mod_desc": "Fügt den Fenstern von Industrien, Lagern, Depots und Wartungsgebäuden eine Karte mit dem aktuellen Lärm und der aktuellen Verschmutzung hinzu."
+		"mod_desc": "Fügt den Fenstern von Industrien, Lagern, Stationen, Depots und Wartungsgebäuden eine Karte mit dem aktuellen Lärm und der aktuellen Verschmutzung hinzu."
 	},
 	"es": {
 		"mod_name": "Noise & Pollution Display",
-		"mod_desc": "Añade una tarjeta con el ruido y la polución actuales a las ventanas de industrias, almacenes, depósitos y edificios de mantenimiento."
+		"mod_desc": "Añade una tarjeta con el ruido y la polución actuales a las ventanas de industrias, almacenes, estaciones, depósitos y edificios de mantenimiento."
 	},
 	"fr": {
 		"mod_name": "Noise & Pollution Display",
-		"mod_desc": "Ajoute une carte avec le bruit et la pollution actuels aux fenêtres des industries, des entrepôts, des dépôts et des bâtiments de maintenance."
+		"mod_desc": "Ajoute une carte avec le bruit et la pollution actuels aux fenêtres des industries, des entrepôts, des gares, des dépôts et des bâtiments de maintenance."
 	},
 	"it": {
 		"mod_name": "Noise & Pollution Display",
-		"mod_desc": "Aggiunge una scheda con il rumore e l'inquinamento attuali alle finestre di industrie, magazzini, depositi ed edifici di manutenzione."
+		"mod_desc": "Aggiunge una scheda con il rumore e l'inquinamento attuali alle finestre di industrie, magazzini, stazioni, depositi ed edifici di manutenzione."
 	},
 	"ko": {
 		"mod_name": "Noise & Pollution Display",
-		"mod_desc": "산업, 창고, 차고지, 유지보수용 건물의 창에 현재 소음과 공해를 보여 주는 카드를 추가합니다."
+		"mod_desc": "산업, 창고, 정류장, 차고지, 유지보수용 건물의 창에 현재 소음과 공해를 보여 주는 카드를 추가합니다."
 	},
 	"nl": {
 		"mod_name": "Noise & Pollution Display",
-		"mod_desc": "Voegt aan de vensters van industriebedrijven, opslagplaatsen, depots en onderhoudswerkplaatsen een kaart toe met de huidige geluidsoverlast en vervuiling."
+		"mod_desc": "Voegt aan de vensters van industriebedrijven, opslagplaatsen, stations, depots en onderhoudswerkplaatsen een kaart toe met de huidige geluidsoverlast en vervuiling."
 	},
 	"pl": {
 		"mod_name": "Noise & Pollution Display",
-		"mod_desc": "Dodaje do okien zakładów przemysłowych, magazynów, baz i warsztatów konserwacyjnych kartę z bieżącym hałasem i zanieczyszczeniem."
+		"mod_desc": "Dodaje do okien zakładów przemysłowych, magazynów, dworców, baz i warsztatów konserwacyjnych kartę z bieżącym hałasem i zanieczyszczeniem."
 	},
 	"pt_BR": {
 		"mod_name": "Noise & Pollution Display",
-		"mod_desc": "Adiciona um cartão com o barulho e a poluição atuais às janelas de indústrias, armazéns, pátios e edifícios de manutenção."
+		"mod_desc": "Adiciona um cartão com o barulho e a poluição atuais às janelas de indústrias, armazéns, estações, pátios e edifícios de manutenção."
 	},
 	"ru": {
 		"mod_name": "Noise & Pollution Display",
-		"mod_desc": "Добавляет в окна предприятий, складов, депо и зданий техобслуживания карточку с текущим шумом и загрязнением."
+		"mod_desc": "Добавляет в окна предприятий, складов, остановок, депо и зданий техобслуживания карточку с текущим шумом и загрязнением."
 	},
 	"zh_CN": {
 		"mod_name": "Noise & Pollution Display",
-		"mod_desc": "在产业、仓库、车库和维护设施的窗口中添加一张显示当前噪音和污染的卡片。"
+		"mod_desc": "在产业、仓库、车站、车库和维护设施的窗口中添加一张显示当前噪音和污染的卡片。"
 	},
 	"zh_TW": {
 		"mod_name": "Noise & Pollution Display",
-		"mod_desc": "在產業、貨物倉庫、倉庫和維修設施的視窗中加入一張顯示目前噪音和汙染的卡片。"
+		"mod_desc": "在產業、貨物倉庫、車站、倉庫和維修設施的視窗中加入一張顯示目前噪音和汙染的卡片。"
 	}
 }

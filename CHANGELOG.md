@@ -18,6 +18,10 @@ mod's `revision` in `mod.json` is MAJOR * 10000 + MINOR * 100 + PATCH.
   each emitter's values, the totals, and whether the card shows and why.
   See docs/probe.md.
 
+### Changed
+- The summary and the description in every language name stations too,
+  with the game's own word for a station in each language.
+
 ## [1.1.0] - 2026-11-30
 
 ### Added

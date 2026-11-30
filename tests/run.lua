@@ -1089,6 +1089,10 @@ test("_metadata/modinfo.json: readable name, summary, author, tag", function()
 	assert(chars(info.description) <= 50000, "description too long for mod.io")
 	eq(info.authors[1].name, "hummer")
 	eq(info.authors[1].role, "CREATOR")
+	-- the summary names every kind of window, stations (1.2.0) included
+	for _, word in ipairs({ "industries", "warehouses", "stations", "depots", "maintenance", "産業", "貨物倉庫", "駅", "車庫", "メンテナンス用建物" }) do
+		assert(info.summary:find(word, 1, true), "summary doesn't name " .. word)
+	end
 	eq(info.tags[1], "Script Mod")
 	eq(info.url, GITHUB)
 end)
@@ -1111,23 +1115,23 @@ local function sections(text)
 end
 
 -- the game's own words (base.mo "Noise", "Pollution", "Depot"), or players
--- won't recognise what the card is about; every section names the depot and
--- the warehouse (base.mo "Warehouse") too, since those windows are the less
--- obvious part of the mod
+-- won't recognise what the card is about; every section names the depot,
+-- the warehouse (base.mo "Warehouse") and the station (base.mo "Station" /
+-- "Stations") too, since those windows are the less obvious part of the mod
 local OFFICIAL = {
-	en = { "English", "noise", "pollution", "depot", "warehouse" },
-	ja = { "日本語", "騒音", "公害", "車庫", "貨物倉庫" },
-	de = { "Deutsch", "Lärm", "Verschmutzung", "Depot", "Lager" },
-	es = { "Español", "ruido", "polución", "depósito", "almac" },
-	fr = { "Français", "bruit", "pollution", "dépôt", "entrepôt" },
-	it = { "Italiano", "rumore", "inquinamento", "deposit", "magazzin" },
-	ko = { "한국어", "소음", "공해", "차고지", "창고" },
-	nl = { "Nederlands", "geluidsoverlast", "vervuiling", "depot", "opslagplaats" },
-	pl = { "Polski", "hałas", "zanieczyszcz", "baz", "magazyn" },
-	pt_BR = { "Português (Brasil)", "barulho", "poluição", "pátio", "armaz" },
-	ru = { "Русский", "шум", "загрязнени", "депо", "склад" },
-	zh_CN = { "简体中文", "噪音", "污染", "车库", "仓库" },
-	zh_TW = { "繁體中文", "噪音", "汙染", "倉庫", "貨物倉庫" },
+	en = { "English", "noise", "pollution", "depot", "warehouse", "station" },
+	ja = { "日本語", "騒音", "公害", "車庫", "貨物倉庫", "駅" },
+	de = { "Deutsch", "Lärm", "Verschmutzung", "Depot", "Lager", "Station" },
+	es = { "Español", "ruido", "polución", "depósito", "almac", "estaci" },
+	fr = { "Français", "bruit", "pollution", "dépôt", "entrepôt", "gare" },
+	it = { "Italiano", "rumore", "inquinamento", "deposit", "magazzin", "stazion" },
+	ko = { "한국어", "소음", "공해", "차고지", "창고", "정류장" },
+	nl = { "Nederlands", "geluidsoverlast", "vervuiling", "depot", "opslagplaats", "station" },
+	pl = { "Polski", "hałas", "zanieczyszcz", "baz", "magazyn", "dworc" },
+	pt_BR = { "Português (Brasil)", "barulho", "poluição", "pátio", "armaz", "estaç" },
+	ru = { "Русский", "шум", "загрязнени", "депо", "склад", "останов" },
+	zh_CN = { "简体中文", "噪音", "污染", "车库", "仓库", "车站" },
+	zh_TW = { "繁體中文", "噪音", "汙染", "倉庫", "貨物倉庫", "車站" },
 }
 
 test("modinfo description: every language, in the game's terms", function()

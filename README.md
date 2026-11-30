@@ -5,7 +5,7 @@
 Formerly *Industry Pollution Display* (renamed in 1.1.0).
 
 Adds a card with the current noise and pollution to the windows of
-industries, warehouses, depots and maintenance buildings. The game shows these numbers
+industries, warehouses, stations, depots and maintenance buildings. The game shows these numbers
 for vehicles and the headquarters, but not for the buildings whose emission
 you most often want to check before building next to a town.
 
@@ -19,6 +19,10 @@ you most often want to check before building next to a town.
   output stock) and with greenification.
 - **Warehouses:** the card sits above the stocks. It shows the
   warehouse's own emission, which follows how full its stocks are.
+- **Stations:** the card sits at the top of the station window, right
+  under the notifications. It shows the station's own emission; when one
+  window shows several stations, their emissions are added up. Small stops
+  and an industry's loading station emit nothing and show no card.
 - **Depots and maintenance buildings:** the card sits right under the
   maintenance pool, whose usage drives the emission. It shows the
   building's own emission only: a modded station with a built-in depot
@@ -38,8 +42,9 @@ reads those values; it does not compute or change any emission.
 
 - The cards are react plugins at the base windows' extension points
   (`::IndustryEowExtensionPoint`, order 15, `::WarehouseEowExtensionPoint`,
-  order 15, and `::MaintenanceStationEowExtensionPoint`, order 25). Nothing
-  in the base game is replaced.
+  order 15, `::StationGroupEowExtensionPoint`, order 50, and
+  `::MaintenanceStationEowExtensionPoint`, order 25). Nothing in the base
+  game is replaced.
 - The values are read in a step state, where the engine can be read safely,
   and follow the game as it runs.
 - Logs: nothing while it works. A failed read shows no card and writes one
@@ -67,15 +72,18 @@ reads those values; it does not compute or change any emission.
 
 ## Development
 
-The code is plain Lua (`content/gui/`):
+The code is plain Lua (`content/gui/`, and `content/remote_probe_ext.lua`):
 
 | File | Role |
 |---|---|
-| `ipd_core.lua` | Pure helpers (collect and sum emitters, rounding, log de-duplication), no engine access |
+| `ipd_core.lua` | Pure helpers (collect and sum emitters, rounding, whether to show the card, log de-duplication), no engine access |
+| `ipd_read.lua` | Which entities' emitters each window reads, and the report behind a card (shared with the probe commands) |
 | `ipd.script.lua` | The plugin recipes: reads the emitters and builds the card |
 | `ipd.res.lua` | Registers the industry window plugin |
 | `ipd_warehouse.res.lua` | Registers the warehouse window plugin |
+| `ipd_station_group.res.lua` | Registers the station window plugin |
 | `ipd_maintenance.res.lua` | Registers the depot / maintenance building window plugin |
+| `remote_probe_ext.lua` | Read-only commands for the remote probe mod (`inspect`, `kinds`): what a card reads and shows, from outside the window ([docs/probe.md](docs/probe.md)) |
 | `_metadata/modinfo.json` | Name, summary and description for the game's mod list and the in-game mod.io upload. The game shows one text for all languages, so the name is in English and the description has a section per language |
 | `_metadata/0.png` | Cover image (required by the in-game uploader, also shown in the mod list) |
 | `docs/modio_description.md` | The same description for the mod.io web page |
@@ -87,8 +95,9 @@ Tests run offline with LuaJIT and stub the game API:
 luajit tests/run.lua
 ```
 
-The in-game check of the warehouse card is in
-[docs/e2e_warehouse.md](docs/e2e_warehouse.md).
+The in-game checks of the warehouse and station cards are in
+[docs/e2e_warehouse.md](docs/e2e_warehouse.md) and
+[docs/e2e_station.md](docs/e2e_station.md).
 
 `python3 tools/package.py` runs the tests and builds
 `dist/hummer_industry_pollution_display_1.zip` with only the files the game
@@ -128,7 +137,7 @@ Tool tests: `python3 -m unittest discover -s tests`.
 
 # Noise & Pollution Display（Transport Fever 3）
 
-産業・貨物倉庫・車庫・メンテナンス用建物のウィンドウに、現在の騒音と公害を示すカードを追加します。ゲームは車両や本社ではこの数値を出しますが、町の近くに建てる前にいちばん確かめたい建物では出しません。
+産業・貨物倉庫・駅・車庫・メンテナンス用建物のウィンドウに、現在の騒音と公害を示すカードを追加します。ゲームは車両や本社ではこの数値を出しますが、町の近くに建てる前にいちばん確かめたい建物では出しません。
 
 ![製材所のウィンドウに出た騒音・公害の行](docs/images/cover_ja.png)
 
@@ -136,6 +145,7 @@ Tool tests: `python3 -m unittest discover -s tests`.
 
 - **産業：** 生産ルールとブースターの間にカードを出します。産業の建物のうち排出するすべての部分の合計で、生産の状況（停止中・生産中・出荷在庫が満杯）と緑化で変わります。
 - **貨物倉庫：** 在庫のセクションの上にカードを出します。その倉庫自身の排出量で、在庫の埋まり具合に応じて変わります。
+- **駅：** 駅のウィンドウのいちばん上、通知のすぐ下にカードを出します。その駅自身の排出量で、1 つのウィンドウに複数の駅がまとまっているときはその合計です。小さな停留所や産業の荷積み場は排出しないので、カードを出しません。
 - **車庫・メンテナンス用建物：** 整備プールのすぐ下にカードを出します。排出量は整備プールの使用量で決まります。表示するのはその建物自身の排出量だけで、車庫を組み込んだ Mod の駅などでも、駅の分は車庫に足しません。
 - ゲーム本来の騒音・公害のカードを使い、丸め方も本体のウィンドウと同じなので、車両や本社の数値と同じ感覚で読めます。
 - まったく排出しない建物（排出データのない Mod のアセットなど）には、誤解を招く「0 / 0」ではなくカード自体を出しません。緑化して 0 になった産業にはカードを出します。
@@ -144,7 +154,7 @@ Tool tests: `python3 -m unittest discover -s tests`.
 
 本体の排出ゲームスクリプトが、建物の各排出元に現在の騒音・公害の強さをゲームの進行に合わせて書き込みます。この Mod はその値を読むだけで、排出量を計算したり変えたりはしません。
 
-- カードは、本体ウィンドウの拡張ポイント（`::IndustryEowExtensionPoint` の order 15、`::WarehouseEowExtensionPoint` の order 15、`::MaintenanceStationEowExtensionPoint` の order 25）に差し込む react プラグインです。本体のものは何も置き換えません。
+- カードは、本体ウィンドウの拡張ポイント（`::IndustryEowExtensionPoint` の order 15、`::WarehouseEowExtensionPoint` の order 15、`::StationGroupEowExtensionPoint` の order 50、`::MaintenanceStationEowExtensionPoint` の order 25）に差し込む react プラグインです。本体のものは何も置き換えません。
 - 値はエンジンを安全に読める step state で読み、ゲームの進行に合わせて変わります。
 - ログ：正常に動いている間は何も出しません。読み取りに失敗したときはカードを出さず、エラーの種類ごとに1行 `[IPD] emission read failed: ...` をゲームのログに出します。
 
