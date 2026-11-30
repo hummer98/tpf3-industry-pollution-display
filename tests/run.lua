@@ -222,8 +222,8 @@ test("res: each plugin resource points at its extension point and an existing ex
 	-- Above the base stocks (20), like the industry card (15).
 	eq(loadRes("ipd_warehouse.res.lua").data.order, 15)
 	eq(loadRes("ipd.res.lua").data.order, 15)
-	-- The base has no plugin in the station window; other mods use 90 and
-	-- up: below them, so the card comes first, right under the notifications.
+	-- The base has no plugin in the station window; other mods' station
+	-- cards use e.g. 90 and 100: this card goes before them.
 	local stationOrder = loadRes("ipd_station_group.res.lua").data.order
 	eq(stationOrder, 50)
 	assert(stationOrder < 90, "before the other mods' station cards")

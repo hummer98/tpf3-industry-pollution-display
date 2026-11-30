@@ -45,7 +45,7 @@ end
 
 -- Whether a window shows the card, and why (the probe reports the reason).
 -- No emitter at all (a modded asset without emission metadata, a station
--- group of small stops only) shows no card rather than a misleading
+-- group of street stops only) shows no card rather than a misleading
 -- "0 / 0"; emitters that are at 0 right now still show it.
 function core.cardDecision(exists, totals)
 	if not exists then

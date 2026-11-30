@@ -21,7 +21,7 @@ you most often want to check before building next to a town.
   warehouse's own emission, which follows how full its stocks are.
 - **Stations:** the card sits at the top of the station window, right
   under the notifications. It shows the station's own emission; when one
-  window shows several stations, their emissions are added up. Small stops
+  window shows several stations, their emissions are added up. Street stops
   and an industry's loading station emit nothing and show no card.
 - **Depots and maintenance buildings:** the card sits right under the
   maintenance pool, whose usage drives the emission. It shows the
@@ -145,7 +145,7 @@ Tool tests: `python3 -m unittest discover -s tests`.
 
 - **産業：** 生産ルールとブースターの間にカードを出します。産業の建物のうち排出するすべての部分の合計で、生産の状況（停止中・生産中・出荷在庫が満杯）と緑化で変わります。
 - **貨物倉庫：** 在庫のセクションの上にカードを出します。その倉庫自身の排出量で、在庫の埋まり具合に応じて変わります。
-- **駅：** 駅のウィンドウのいちばん上、通知のすぐ下にカードを出します。その駅自身の排出量で、1 つのウィンドウに複数の駅がまとまっているときはその合計です。小さな停留所や産業の荷積み場は排出しないので、カードを出しません。
+- **駅：** 駅のウィンドウのいちばん上、通知のすぐ下にカードを出します。その駅自身の排出量で、1 つのウィンドウに複数の駅がまとまっているときはその合計です。道路停留所（道路の脇の小さな停留所）や産業の荷積み場は排出しないので、カードを出しません。
 - **車庫・メンテナンス用建物：** 整備プールのすぐ下にカードを出します。排出量は整備プールの使用量で決まります。表示するのはその建物自身の排出量だけで、車庫を組み込んだ Mod の駅などでも、駅の分は車庫に足しません。
 - ゲーム本来の騒音・公害のカードを使い、丸め方も本体のウィンドウと同じなので、車両や本社の数値と同じ感覚で読めます。
 - まったく排出しない建物（排出データのない Mod のアセットなど）には、誤解を招く「0 / 0」ではなくカード自体を出しません。緑化して 0 になった産業にはカードを出します。

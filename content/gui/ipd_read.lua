@@ -43,7 +43,7 @@ end
 -- Station group (the station window): the emitters sit on the STATION
 -- entities of the group, not on the group, and only on stations whose
 -- model defines emissions (modular train / road stations, harbours,
--- airports; small stops and an industry's loading station have none). A
+-- airports; street stops and an industry's loading station have none). A
 -- group of several stations shows their sum. A station the group still
 -- lists but that is gone is skipped: getComponent on it would throw.
 function sources.station_group(entityId)
