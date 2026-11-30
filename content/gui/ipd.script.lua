@@ -1,28 +1,25 @@
--- Industry, warehouse and maintenance-building window plugins: a "Current
--- Noise / Current Pollution" card.
+-- Industry, warehouse, maintenance-building and station window plugins: a
+-- "Current Noise / Current Pollution" card.
 --
 -- The industry window collects its content through the base
 -- IndustryEowExtensionPoint (gui/entity_window/industry/industry.tl),
 -- warehouses through WarehouseEowExtensionPoint
--- (gui/entity_window/warehouse/warehouse.tl) and depots / maintenance
+-- (gui/entity_window/warehouse/warehouse.tl), depots / maintenance
 -- stations through MaintenanceStationEowExtensionPoint
--- (gui/entity_window/maintenance_station/maintenance_station.tl), so these
--- are regular react-plugins (ipd.res.lua, ipd_warehouse.res.lua,
--- ipd_maintenance.res.lua) and nothing in the base is overridden.
+-- (gui/entity_window/maintenance_station/maintenance_station.tl) and
+-- stations through StationGroupEowExtensionPoint
+-- (gui/entity_window/station_group/station_group.tl), so these are regular
+-- react-plugins (ipd.res.lua, ipd_warehouse.res.lua,
+-- ipd_maintenance.res.lua, ipd_station_group.res.lua) and nothing in the
+-- base is overridden.
 --
 -- The numbers are the EMISSION_EMITTER powers the emissions game script
--- (game_mechanics/emission/emissions.script.tl) writes. For an industry it
--- rewrites every emitting subconstruction of the construction from the
--- production state and the greenification (eco level) factor; summing them
--- per construction is what the base headquarters window (perk.tl) does for
--- its own card. For a depot it rewrites only the VEHICLE_DEPOT entity's own
--- emitter from the maintenance pool usage, so that emitter alone is shown:
--- a modded construction may bundle a depot with other emitting parts (e.g.
--- a station) whose emission is not the depot's. Warehouses work the same
--- way: the script drives the WAREHOUSE entity's own emitter from how full
--- its stocks are, and the warehouse's construction carries no emitter of
--- its own (a mod such as a drive-in warehouse adds a station to it, whose
--- emission is not the warehouse's either).
+-- (game_mechanics/emission/emissions.script.tl) writes. Which entities'
+-- emitters a window sums is in ipd_read.lua, shared with the remote probe
+-- commands (remote_probe_ext.lua): an industry sums every emitting
+-- subconstruction of its construction, a depot and a warehouse show their
+-- own entity's emitter, and a station group sums the emitters of the
+-- stations it holds.
 local react = ug_require "::/gui/main/react.lua"
 local builtin = ug_require "::/gui/main/builtin.lua"
 local engine_react_util = ug_require "::/gui/main/engine_react_util.tl"
@@ -31,7 +28,9 @@ local entity_window_util = ug_require "::/gui/entity_window/entity_window_util.t
 local industry_eow = ug_require "::/gui/entity_window/industry/industry_eow.script.tl"
 local maintenance_station_eow = ug_require "::/gui/entity_window/maintenance_station/maintenance_station_eow.script.tl"
 local warehouse_eow = ug_require "::/gui/entity_window/warehouse/warehouse_eow.script.tl"
+local station_group_eow = ug_require "::/gui/entity_window/station_group/station_group_eow.script.tl"
 local core = require "hummer_industry_pollution_display::/gui/ipd_core.lua"
+local read = require "hummer_industry_pollution_display::/gui/ipd_read.lua"
 
 local function log(msg)
 	debugPrint("[IPD] " .. msg)
@@ -57,35 +56,15 @@ local function guardedRead(kind, readEmissions, entityId)
 	return core.sumEmissions({})
 end
 
--- Emission totals of the construction the industry belongs to. Called from
--- a step state, so it runs where engine reads are allowed.
-local function readIndustryEmissions(entityId)
-	if not api.engine.entityExists(entityId) then
-		return core.sumEmissions({})
+-- The card's totals for one window kind (ipd_read.lua). Called from a step
+-- state, so it runs where engine reads are allowed.
+local function reader(kind)
+	return function(entityId)
+		return read.totals(kind, entityId)
 	end
-	-- -1 (not nil) when there is no construction; the base (industry.tl)
-	-- guards it the same way, and getComponent on a bad entity throws.
-	local conEntity = api.engine.system.streetConnectorSystem.getConstructionEntityForSubconstruction(entityId)
-	local con = conEntity and conEntity >= 0 and api.engine.getComponent(conEntity, api.type.ComponentType.CONSTRUCTION) or nil
-	local emitters = core.collectEmitters(con and con.subconstructions or {}, function(entity)
-		return api.engine.getComponent(entity, api.type.ComponentType.EMISSION_EMITTER)
-	end)
-	return core.sumEmissions(emitters)
 end
 
--- The depot window's entity is the VEHICLE_DEPOT entity and the warehouse
--- window's the WAREHOUSE entity: for both, the one emitter the emissions
--- script drives is that entity's own (see the header).
-local function readOwnEmissions(entityId)
-	if not api.engine.entityExists(entityId) then
-		return core.sumEmissions({})
-	end
-	return core.sumEmissions(core.collectEmitters({ entityId }, function(entity)
-		return api.engine.getComponent(entity, api.type.ComponentType.EMISSION_EMITTER)
-	end))
-end
-
--- All three windows hand their plugins the same fields (entityId, gameCtx,
+-- All four windows hand their plugins the same fields (entityId, gameCtx,
 -- showCalloutOnRightSide), so one recipe body serves every extension point.
 local function makeEmissionsRecipe(kind, readEmissions)
 	return function(a, b)
@@ -97,10 +76,9 @@ local function makeEmissionsRecipe(kind, readEmissions)
 		end)
 		local emissions = emissionsState:old()
 
-		-- No emitter at all (a modded asset without emission metadata): no
-		-- card rather than a misleading "0 / 0".
+		-- No emitter at all: no card (core.cardDecision says why).
 		local card = nil
-		if emissions.count > 0 then
+		if core.cardDecision(true, emissions) then
 			card = content_card.ContentCard{
 				initialCalloutTextPermanent = "",
 				recipeAndParamPermanent = content_card.makeRecipeAndParam(
@@ -123,19 +101,24 @@ local function makeEmissionsRecipe(kind, readEmissions)
 	end
 end
 
-local IndustryEmissionsPlugin = react.RegisterPluginRecipe(industry_eow.IndustryEowExtensionPoint, "IndustryEmissionsPlugin", makeEmissionsRecipe("industry", readIndustryEmissions))
+local IndustryEmissionsPlugin = react.RegisterPluginRecipe(industry_eow.IndustryEowExtensionPoint, "IndustryEmissionsPlugin", makeEmissionsRecipe("industry", reader("industry")))
 if not IndustryEmissionsPlugin then
 	log("plugin recipe not registered")
 end
 
-local MaintenanceStationEmissionsPlugin = react.RegisterPluginRecipe(maintenance_station_eow.MaintenanceStationEowExtensionPoint, "MaintenanceStationEmissionsPlugin", makeEmissionsRecipe("depot", readOwnEmissions))
+local MaintenanceStationEmissionsPlugin = react.RegisterPluginRecipe(maintenance_station_eow.MaintenanceStationEowExtensionPoint, "MaintenanceStationEmissionsPlugin", makeEmissionsRecipe("depot", reader("depot")))
 if not MaintenanceStationEmissionsPlugin then
 	log("maintenance station plugin recipe not registered")
 end
 
-local WarehouseEmissionsPlugin = react.RegisterPluginRecipe(warehouse_eow.WarehouseEowExtensionPoint, "WarehouseEmissionsPlugin", makeEmissionsRecipe("warehouse", readOwnEmissions))
+local WarehouseEmissionsPlugin = react.RegisterPluginRecipe(warehouse_eow.WarehouseEowExtensionPoint, "WarehouseEmissionsPlugin", makeEmissionsRecipe("warehouse", reader("warehouse")))
 if not WarehouseEmissionsPlugin then
 	log("warehouse plugin recipe not registered")
+end
+
+local StationGroupEmissionsPlugin = react.RegisterPluginRecipe(station_group_eow.StationGroupEowExtensionPoint, "StationGroupEmissionsPlugin", makeEmissionsRecipe("station group", reader("station_group")))
+if not StationGroupEmissionsPlugin then
+	log("station group plugin recipe not registered")
 end
 
 -- Entry point of a .script.lua resource: the engine (loaderHelper:useFn)
@@ -147,5 +130,6 @@ function data()
 		IndustryEmissionsPlugin = IndustryEmissionsPlugin,
 		MaintenanceStationEmissionsPlugin = MaintenanceStationEmissionsPlugin,
 		WarehouseEmissionsPlugin = WarehouseEmissionsPlugin,
+		StationGroupEmissionsPlugin = StationGroupEmissionsPlugin,
 	}
 end

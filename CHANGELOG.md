@@ -7,6 +7,17 @@ mod's `revision` in `mod.json` is MAJOR * 10000 + MINOR * 100 + PATCH.
 
 ## [Unreleased]
 
+### Added
+- Stations: the same noise and pollution card in the station window, at the
+  top right under the notifications. It shows the emission of the station;
+  when several stations are grouped into one window, their emissions are
+  added up. Stations without any emission (small stops, an industry's
+  loading station) show no card.
+- Read-only commands for the remote probe (`inspect`, `kinds`): for an
+  industry, depot, warehouse or station, which entities the card reads,
+  each emitter's values, the totals, and whether the card shows and why.
+  See docs/probe.md.
+
 ## [1.1.0] - 2026-11-30
 
 ### Added

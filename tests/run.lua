@@ -1,4 +1,4 @@
--- Offline tests for the industry emissions card. Run from anywhere:
+-- Offline tests for the noise and pollution card and its probe commands. Run from anywhere:
 --   luajit tests/run.lua
 -- No game needed: the globals the scripts expect (api, ug_require, _,
 -- debugPrint) are stubbed below with just enough behaviour.
@@ -100,8 +100,13 @@ end)
 ------------------------------------------------------------------------
 -- ipd.script (plugin recipe wired to stubbed engine + react)
 ------------------------------------------------------------------------
-local CT = { CONSTRUCTION = "CONSTRUCTION", EMISSION_EMITTER = "EMISSION_EMITTER" }
-local world  -- { entities = {id=true}, con = {conEntity -> construction}, sub2con = {sub -> con}, emitters = {id -> comp} }
+local CT = {
+	CONSTRUCTION = "CONSTRUCTION", EMISSION_EMITTER = "EMISSION_EMITTER", STATION_GROUP = "STATION_GROUP",
+	WAREHOUSE = "WAREHOUSE", VEHICLE_DEPOT = "VEHICLE_DEPOT", INDUSTRY = "INDUSTRY", STATION = "STATION",
+}
+-- { entities = {id=true}, con = {conEntity -> construction}, sub2con = {sub -> con}, emitters = {id -> comp},
+--   groups = {groupEntity -> STATION_GROUP component}, marks = {id -> {COMPONENT = true}} }
+local world
 
 api = {
 	type = { ComponentType = CT },
@@ -111,11 +116,12 @@ api = {
 			-- The engine throws for an entity that does not exist (incl. -1).
 			if not (world.entities[e] or world.con[e]) then error("Invalid entity: " .. tostring(e)) end
 			if ct == CT.CONSTRUCTION then return world.con[e] end
+			if ct == CT.STATION_GROUP then return world.groups and world.groups[e] end
 			if ct == CT.EMISSION_EMITTER then
 				if world.throwOnEmitter then error(world.throwOnEmitter) end
 				return world.emitters[e]
 			end
-			return nil
+			return world.marks and world.marks[e] and world.marks[e][ct] or nil
 		end,
 		-- only here to trip a depot read that wrongly uses industry APIs
 		util = { industry = { getIndustryProductivityInfo = function() return {} end } },
@@ -160,19 +166,20 @@ local stubs = {
 	["::/gui/entity_window/industry/industry_eow.script.tl"] = { IndustryEowExtensionPoint = { id = "::IndustryEowExtensionPoint" } },
 	["::/gui/entity_window/maintenance_station/maintenance_station_eow.script.tl"] = { MaintenanceStationEowExtensionPoint = { id = "::MaintenanceStationEowExtensionPoint" } },
 	["::/gui/entity_window/warehouse/warehouse_eow.script.tl"] = { WarehouseEowExtensionPoint = { id = "::WarehouseEowExtensionPoint" } },
+	["::/gui/entity_window/station_group/station_group_eow.script.tl"] = { StationGroupEowExtensionPoint = { id = "::StationGroupEowExtensionPoint" } },
 }
 ug_require = function(path)
 	return assert(stubs[path], "unexpected ug_require: " .. tostring(path))
 end
 
 local exports = {}
-test("script: registers the industry, maintenance station and warehouse plugins, exports via data()", function()
+test("script: registers the industry, maintenance station, warehouse and station group plugins, exports via data()", function()
 	local chunk = assert(loadfile(root .. "/content/gui/ipd.script.lua"))
 	local chunkReturn = chunk()
 	eq(chunkReturn, nil, "a .script.lua must not return a value")
 	eq(type(data), "function", "global data() must be defined")
 	exports = data()
-	eq(#registered, 3)
+	eq(#registered, 4)
 	eq(registered[1].ep.id, "::IndustryEowExtensionPoint")
 	eq(registered[1].name, "IndustryEmissionsPlugin")
 	eq(registered[2].ep.id, "::MaintenanceStationEowExtensionPoint")
@@ -182,6 +189,9 @@ test("script: registers the industry, maintenance station and warehouse plugins,
 	eq(registered[3].name, "WarehouseEmissionsPlugin")
 	eq(type(exports.MaintenanceStationEmissionsPlugin), "function")
 	eq(type(exports.WarehouseEmissionsPlugin), "function")
+	eq(registered[4].ep.id, "::StationGroupEowExtensionPoint")
+	eq(registered[4].name, "StationGroupEmissionsPlugin")
+	eq(type(exports.StationGroupEmissionsPlugin), "function")
 end)
 
 -- The res files are what the engine actually reads: each must name an
@@ -199,6 +209,7 @@ test("res: each plugin resource points at its extension point and an existing ex
 		{ file = "ipd.res.lua", ep = "::IndustryEowExtensionPoint", export = "IndustryEmissionsPlugin" },
 		{ file = "ipd_maintenance.res.lua", ep = "::MaintenanceStationEowExtensionPoint", export = "MaintenanceStationEmissionsPlugin" },
 		{ file = "ipd_warehouse.res.lua", ep = "::WarehouseEowExtensionPoint", export = "WarehouseEmissionsPlugin" },
+		{ file = "ipd_station_group.res.lua", ep = "::StationGroupEowExtensionPoint", export = "StationGroupEmissionsPlugin" },
 	}) do
 		local r = loadRes(c.file)
 		eq(r.type, "react-plugin " .. c.ep, c.file)
@@ -211,6 +222,11 @@ test("res: each plugin resource points at its extension point and an existing ex
 	-- Above the base stocks (20), like the industry card (15).
 	eq(loadRes("ipd_warehouse.res.lua").data.order, 15)
 	eq(loadRes("ipd.res.lua").data.order, 15)
+	-- The base has no plugin in the station window; other mods use 90 and
+	-- up: below them, so the card comes first, right under the notifications.
+	local stationOrder = loadRes("ipd_station_group.res.lua").data.order
+	eq(stationOrder, 50)
+	assert(stationOrder < 90, "before the other mods' station cards")
 end)
 
 local function render(entityId, params)
@@ -537,16 +553,326 @@ test("warehouse: a throwing read renders no card and logs", function()
 end)
 
 ------------------------------------------------------------------------
+-- station window (station group)
+------------------------------------------------------------------------
+local function renderStationGroup(entityId)
+	cards = {}
+	return exports.StationGroupEmissionsPlugin({ entityId = entityId, gameCtx = { station = true }, showCalloutOnRightSide = true })
+end
+
+-- As measured in game: the group (the window's entity) has no emitter, its
+-- STATION entities have one when their model defines emissions.
+test("station group: the station's emitter becomes a NoiseAndPollution card", function()
+	world = {
+		entities = { [400] = true, [401] = true },
+		sub2con = {}, con = {},
+		groups = { [400] = { stations = { 401 } } },
+		emitters = { [401] = { noisePower = 12.4, pollutionPower = 30.6 } },
+	}
+	logs = {}
+	local node = renderStationGroup(400)
+	eq(node.kind, "BoxLayout")
+	eq(node.p.meta.class, "box-plugin-vertical-space")
+	eq(#cards, 1)
+	eq(cards[1].recipeAndParamPermanent.recipe, "NoiseAndPollutionRecipe")
+	eq(cards[1].recipeAndParamPermanent.param.noise, 12)
+	eq(cards[1].recipeAndParamPermanent.param.pollution, 31)
+	eq(cards[1].gameCtx.station, true)
+	eq(cards[1].showOnRightSide, true)
+	eq(#logs, 0, "unexpected log: " .. tostring(logs[1]))
+end)
+
+test("station group: two or more stations -> one card with the sum of those with an emitter", function()
+	world = {
+		entities = { [400] = true, [401] = true, [402] = true, [403] = true },
+		sub2con = {}, con = {},
+		groups = { [400] = { stations = { 401, 402, 403 } } },
+		-- 402 is a small stop without emission metadata
+		emitters = { [401] = { noisePower = 10.3, pollutionPower = 4.2 }, [403] = { noisePower = 5.3, pollutionPower = 0.4 } },
+	}
+	renderStationGroup(400)
+	eq(#cards, 1)
+	eq(cards[1].recipeAndParamPermanent.param.noise, 16)      -- 15.6
+	eq(cards[1].recipeAndParamPermanent.param.pollution, 5)   -- 4.6
+end)
+
+-- an unused bus terminal: an emitter at 0 / 0 still shows the card, as an
+-- idle depot or a greenified industry does
+test("station group: an emitter at 0 still shows the card", function()
+	world = {
+		entities = { [400] = true, [401] = true }, sub2con = {}, con = {},
+		groups = { [400] = { stations = { 401 } } },
+		emitters = { [401] = { noisePower = 0, pollutionPower = 0 } },
+	}
+	renderStationGroup(400)
+	eq(#cards, 1)
+	eq(cards[1].recipeAndParamPermanent.param.noise, 0)
+	eq(cards[1].recipeAndParamPermanent.param.pollution, 0)
+end)
+
+test("station group: only stations without an emitter (e.g. an industry's loading station) -> no card", function()
+	world = {
+		entities = { [400] = true, [401] = true, [402] = true }, sub2con = {}, con = {},
+		groups = { [400] = { stations = { 401, 402 } } },
+		emitters = {},
+	}
+	logs = {}
+	local node = renderStationGroup(400)
+	eq(#cards, 0)
+	eq(node.p.children[1], nil)
+	eq(#logs, 0, "unexpected log: " .. tostring(logs[1]))
+end)
+
+test("station group: no station / no group component / vanished / nil -> no card, nothing logged", function()
+	logs = {}
+	world = { entities = { [400] = true }, sub2con = {}, con = {}, groups = { [400] = { stations = {} } }, emitters = {} }
+	renderStationGroup(400); eq(#cards, 0)
+	world.groups[400] = { }
+	renderStationGroup(400); eq(#cards, 0)
+	world.groups = {}
+	renderStationGroup(400); eq(#cards, 0)
+	world = { entities = {}, sub2con = {}, con = {}, emitters = {} }
+	renderStationGroup(400); eq(#cards, 0)
+	renderStationGroup(nil); eq(#cards, 0)
+	eq(#logs, 0, "unexpected log: " .. tostring(logs[1]))
+end)
+
+-- the group's own emitter (none in the game) is not what the station emits;
+-- a station the group still lists but that is gone is skipped, not read
+test("station group: neither the group's own entity nor a vanished station is read", function()
+	world = {
+		entities = { [400] = true, [401] = true }, sub2con = {}, con = {},
+		groups = { [400] = { stations = { 405, 401 } } },
+		emitters = { [400] = { noisePower = 99, pollutionPower = 99 }, [401] = { noisePower = 3, pollutionPower = 7 } },
+	}
+	logs = {}
+	renderStationGroup(400)
+	eq(#cards, 1)
+	eq(cards[1].recipeAndParamPermanent.param.noise, 3)
+	eq(cards[1].recipeAndParamPermanent.param.pollution, 7)
+	eq(#logs, 0, "unexpected log: " .. tostring(logs[1]))
+end)
+
+test("station group: userdata emitters are read through their __index", function()
+	local function ud(n, p)
+		local u = newproxy(true)
+		getmetatable(u).__index = function(_, k) return ({ noisePower = n, pollutionPower = p })[k] end
+		return u
+	end
+	world = {
+		entities = { [400] = true, [401] = true, [402] = true }, sub2con = {}, con = {},
+		groups = { [400] = { stations = { 401, 402 } } },
+		emitters = { [401] = ud(1.5, 2.5), [402] = ud(1, 1) },
+	}
+	renderStationGroup(400)
+	eq(cards[1].recipeAndParamPermanent.param.noise, 3)      -- 2.5
+	eq(cards[1].recipeAndParamPermanent.param.pollution, 4)  -- 3.5
+end)
+
+test("station group: follows the stations' emission through the step state", function()
+	world = {
+		entities = { [400] = true, [401] = true }, sub2con = {}, con = {},
+		groups = { [400] = { stations = { 401 } } },
+		emitters = { [401] = { noisePower = 1, pollutionPower = 1 } },
+	}
+	renderStationGroup(400)
+	world.emitters[401] = { noisePower = 8, pollutionPower = 20 }
+	local r = stepStateFn()
+	eq(r.noise, 8); eq(r.pollution, 20)
+end)
+
+test("station group: a throwing read renders no card and logs once", function()
+	world = {
+		entities = { [400] = true, [401] = true }, sub2con = {}, con = {},
+		groups = { [400] = { stations = { 401 } } },
+		emitters = { [401] = { noisePower = 1, pollutionPower = 2 } },
+		throwOnEmitter = "station read failed",
+	}
+	logs = {}
+	renderStationGroup(400)
+	stepStateFn(); stepStateFn()
+	eq(#cards, 0)
+	eq(#logs, 1)
+	assert(logs[1]:find("^%[IPD%] emission read failed: .*station read failed"), logs[1])
+end)
+
+test("station group: params may arrive after a react ref (first/last plugin)", function()
+	world = {
+		entities = { [400] = true, [401] = true }, sub2con = {}, con = {},
+		groups = { [400] = { stations = { 401 } } },
+		emitters = { [401] = { noisePower = 2, pollutionPower = 6 } },
+	}
+	cards = {}
+	exports.StationGroupEmissionsPlugin({ is_react_ref_info = true }, { entityId = 400, gameCtx = {}, showCalloutOnRightSide = false })
+	eq(#cards, 1)
+	eq(cards[1].recipeAndParamPermanent.param.pollution, 6)
+end)
+
+------------------------------------------------------------------------
+-- ipd_read: kinds and the report behind a card
+------------------------------------------------------------------------
+local read = require "hummer_industry_pollution_display::/gui/ipd_read.lua"
+
+local function sampleWorld()
+	return {
+		entities = { [100] = true, [101] = true, [200] = true, [300] = true, [400] = true, [401] = true, [402] = true, [500] = true },
+		sub2con = { [100] = 50 },
+		con = { [50] = { subconstructions = { 100, 101 } } },
+		groups = { [400] = { stations = { 401, 402 } } },
+		marks = {
+			[100] = { INDUSTRY = {} }, [200] = { VEHICLE_DEPOT = {} },
+			[300] = { WAREHOUSE = {} }, [400] = { STATION_GROUP = {} },
+		},
+		emitters = {
+			[100] = { noisePower = 4.4, pollutionPower = 9.5 },
+			[200] = { noisePower = 2, pollutionPower = 3 },
+			[300] = { noisePower = 20.2, pollutionPower = 100.6 },
+			[401] = { noisePower = 6.2, pollutionPower = 1.1 },
+		},
+	}
+end
+
+test("read.detectKind: by the component each window keys on; nil for others", function()
+	world = sampleWorld()
+	world.groups = { [400] = world.groups[400] } -- STATION_GROUP comes from groups
+	eq(read.detectKind(100), "industry")
+	eq(read.detectKind(200), "depot")
+	eq(read.detectKind(300), "warehouse")
+	eq(read.detectKind(400), "station_group")
+	eq(read.detectKind(500), nil, "an entity of another kind")
+	eq(read.detectKind(999), nil, "a vanished entity")
+	eq(read.detectKind(nil), nil)
+end)
+
+test("read.report: station group -> sources, raw emitters, totals, card and reason", function()
+	world = sampleWorld()
+	local r = read.report("station_group", 400)
+	eq(r.kind, "station_group"); eq(r.entity, 400); eq(r.exists, true)
+	eq(#r.sources, 2); eq(r.sources[1], 401); eq(r.sources[2], 402)
+	eq(#r.emitters, 1)
+	eq(r.emitters[1].entity, 401)
+	eq(r.emitters[1].noisePower, 6.2)
+	eq(r.emitters[1].pollutionPower, 1.1)
+	eq(r.noise, 6); eq(r.pollution, 1); eq(r.count, 1)
+	eq(r.card, true); eq(r.reason, "emitter")
+end)
+
+test("read.report: the same totals as the card for every kind", function()
+	world = sampleWorld()
+	for _, c in ipairs({ { "industry", 100 }, { "depot", 200 }, { "warehouse", 300 }, { "station_group", 400 } }) do
+		local r = read.report(c[1], c[2])
+		local t = read.totals(c[1], c[2])
+		eq(r.noise, t.noise, c[1]); eq(r.pollution, t.pollution, c[1]); eq(r.count, t.count, c[1])
+	end
+	local r = read.report("industry", 100)
+	eq(#r.sources, 2); eq(#r.emitters, 1); eq(r.noise, 4); eq(r.pollution, 10)
+end)
+
+test("read.report: no emitter / no station / vanished / nil -> no card with the reason", function()
+	world = sampleWorld()
+	world.emitters[401] = nil
+	local r = read.report("station_group", 400)
+	eq(r.card, false); eq(r.reason, "no-emitter"); eq(#r.emitters, 0); eq(r.count, 0)
+	world.groups[400] = { stations = {} }
+	r = read.report("station_group", 400)
+	eq(r.card, false); eq(r.reason, "no-emitter"); eq(#r.sources, 0)
+	r = read.report("station_group", 999)
+	eq(r.exists, false); eq(r.card, false); eq(r.reason, "no-entity")
+	r = read.report("warehouse", nil)
+	eq(r.card, false); eq(r.reason, "no-entity")
+end)
+
+test("read.report: a failing read is reported, not raised", function()
+	world = sampleWorld()
+	world.throwOnEmitter = "boom"
+	local r = read.report("station_group", 400)
+	eq(r.card, false); eq(r.reason, "read-failed")
+	assert(r.error:find("boom", 1, true), r.error)
+	r = read.report("no_such_kind", 400)
+	eq(r.reason, "read-failed")
+end)
+
+------------------------------------------------------------------------
+-- remote probe commands (content/remote_probe_ext.lua)
+------------------------------------------------------------------------
+local function loadExt()
+	local before = {}
+	for k in pairs(_G) do before[k] = true end
+	local ext = assert(loadfile(root .. "/content/remote_probe_ext.lua"))()
+	for k in pairs(_G) do assert(before[k], "the probe file made a global: " .. tostring(k)) end
+	return ext
+end
+
+local ARRAY = {}
+local ctx = { array = function(t) ARRAY[t] = true; return t end }
+
+test("probe ext: api 1, read-only commands only", function()
+	local ext = loadExt()
+	eq(ext.api, 1)
+	local n = 0
+	for name, c in pairs(ext.commands) do
+		n = n + 1
+		eq(c.tag, "reads", name)
+		eq(type(c.run), "function", name)
+		eq(type(c.description), "string", name)
+	end
+	eq(n, 2)
+	assert(ext.commands.inspect and ext.commands.kinds)
+end)
+
+test("probe ext: kinds names each window's extension point and the res file's order", function()
+	local w = loadExt().commands.kinds.run({}, ctx)
+	for kind, file in pairs({ industry = "ipd.res.lua", depot = "ipd_maintenance.res.lua",
+			warehouse = "ipd_warehouse.res.lua", station_group = "ipd_station_group.res.lua" }) do
+		local r = loadRes(file)
+		eq(w[kind].order, r.data.order, kind)
+		eq("react-plugin ::" .. w[kind].extensionPoint, r.type, kind)
+	end
+end)
+
+test("probe ext: inspect detects the kind and reports the card", function()
+	world = sampleWorld()
+	local inspect = loadExt().commands.inspect.run
+	local r = inspect({ entity = 400 }, ctx)
+	eq(r.kind, "station_group"); eq(r.detectedKind, "station_group")
+	eq(r.window.extensionPoint, "StationGroupEowExtensionPoint")
+	eq(r.card, true); eq(r.reason, "emitter"); eq(r.noise, 6)
+	assert(ARRAY[r.sources] and ARRAY[r.emitters], "lists go out as JSON arrays")
+	-- an explicit kind wins over the detected one
+	r = inspect({ entity = 300, kind = "industry" }, ctx)
+	eq(r.kind, "industry"); eq(r.detectedKind, "warehouse")
+end)
+
+test("probe ext: inspect of several entities, unknown kinds and bad input", function()
+	world = sampleWorld()
+	local inspect = loadExt().commands.inspect.run
+	local out = inspect({ entities = { 100, 500, 999, "x" } }, ctx)
+	assert(ARRAY[out.results])
+	eq(#out.results, 4)
+	eq(out.results[1].kind, "industry"); eq(out.results[1].card, true)
+	eq(out.results[2].reason, "unknown-kind"); eq(out.results[2].card, false)
+	eq(out.results[3].reason, "no-entity")
+	eq(out.results[4].reason, "bad-entity")
+	local r, err = inspect({}, ctx)
+	eq(r, nil); assert(err:find("entity", 1, true), err)
+	r, err = inspect({ entity = 400, kind = "bus" }, ctx)
+	eq(r, nil); assert(err:find("kind", 1, true), err)
+	r, err = inspect({ entities = 5 }, ctx)
+	eq(r, nil); assert(err:find("list", 1, true), err)
+end)
+
+------------------------------------------------------------------------
 -- logging: failures only
 ------------------------------------------------------------------------
--- A fresh load from the first render on: a working industry, depot and warehouse,
--- read every step, must log nothing at all.
-test("a working industry, depot and warehouse log nothing, step after step", function()
+-- A fresh load from the first render on: a working industry, depot,
+-- warehouse and station, read every step, must log nothing at all.
+test("a working industry, depot, warehouse and station log nothing, step after step", function()
 	world = {
-		entities = { [100] = true, [200] = true, [300] = true },
+		entities = { [100] = true, [200] = true, [300] = true, [400] = true, [401] = true },
 		sub2con = { [100] = 50, [200] = 60, [300] = 70 },
 		con = { [50] = { subconstructions = { 100 } }, [60] = { subconstructions = { 200 } }, [70] = {} },
-		emitters = { [100] = { noisePower = 6, pollutionPower = 11 }, [200] = { noisePower = 2, pollutionPower = 3 }, [300] = { noisePower = 20, pollutionPower = 100 } },
+		groups = { [400] = { stations = { 401 } } },
+		emitters = { [100] = { noisePower = 6, pollutionPower = 11 }, [200] = { noisePower = 2, pollutionPower = 3 }, [300] = { noisePower = 20, pollutionPower = 100 }, [401] = { noisePower = 4, pollutionPower = 1 } },
 	}
 	logs = {}
 	registered = {}
@@ -561,7 +887,9 @@ test("a working industry, depot and warehouse log nothing, step after step", fun
 	stepStateFn()
 	fresh.WarehouseEmissionsPlugin({ entityId = 300, gameCtx = {}, showCalloutOnRightSide = true })
 	stepStateFn()
-	eq(#cards, 3)
+	fresh.StationGroupEmissionsPlugin({ entityId = 400, gameCtx = {}, showCalloutOnRightSide = true })
+	stepStateFn()
+	eq(#cards, 4)
 	eq(#logs, 0, "unexpected log: " .. tostring(logs[1]))
 end)
 
@@ -634,7 +962,7 @@ end)
 -- the change-time diagnostics of development builds stay out of the
 -- release, and os.clock (process CPU time) is never a timer here
 test("script: no development diagnostics or os.clock", function()
-	for _, name in ipairs({ "ipd.script.lua", "ipd_core.lua" }) do
+	for _, name in ipairs({ "ipd.script.lua", "ipd_core.lua", "ipd_read.lua" }) do
 		local h = assert(io.open(root .. "/content/gui/" .. name))
 		local src = h:read("*a")
 		h:close()
@@ -967,8 +1295,10 @@ test("modId, folder name and every require / filePath prefix agree", function()
 	local folder = (root == "." and io.popen("pwd"):read("*l") or root):match("([^/]+)/?$")
 	if folder:match("_%d+$") then eq((folder:gsub("_%d+$", "")), modId, "folder name") end
 	local seen = 0
-	for _, name in ipairs({ "ipd.res.lua", "ipd_maintenance.res.lua", "ipd_warehouse.res.lua", "ipd.script.lua", "ipd_core.lua" }) do
-		local h = assert(io.open(root .. "/content/gui/" .. name))
+	for _, name in ipairs({ "gui/ipd.res.lua", "gui/ipd_maintenance.res.lua", "gui/ipd_warehouse.res.lua",
+			"gui/ipd_station_group.res.lua", "gui/ipd.script.lua", "gui/ipd_core.lua", "gui/ipd_read.lua",
+			"remote_probe_ext.lua" }) do
+		local h = assert(io.open(root .. "/content/" .. name))
 		local src = h:read("*a")
 		h:close()
 		for prefix in src:gmatch('"([%w_]+)::/') do
@@ -976,8 +1306,9 @@ test("modId, folder name and every require / filePath prefix agree", function()
 			seen = seen + 1
 		end
 	end
-	-- three res files and the script's require of the core
-	eq(seen, 4, "prefixed paths found")
+	-- four res files, the script's requires of the core and the reader, the
+	-- reader's of the core and the probe file's of the reader
+	eq(seen, 8, "prefixed paths found")
 end)
 
 print(string.format("\n%d passed, %d failed", passes, failures))

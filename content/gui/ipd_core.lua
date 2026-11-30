@@ -8,18 +8,21 @@ function core.round(x)
 	return math.floor(x + 0.5)
 end
 
--- Emitter components of the given subconstruction entities. getEmitter maps
--- an entity to its EMISSION_EMITTER component or nil; entities without one
--- (e.g. the industry's street connectors) are skipped.
+-- Emitter components of the given entities. getEmitter maps an entity to
+-- its EMISSION_EMITTER component or nil; entities without one (e.g. the
+-- industry's street connectors, a station without emission metadata) are
+-- skipped. The second list holds the entity each emitter came from, for
+-- the probe's report.
 function core.collectEmitters(subconstructions, getEmitter)
-	local emitters = {}
+	local emitters, entities = {}, {}
 	for _, entity in ipairs(subconstructions or {}) do
 		local emitter = getEmitter(entity)
 		if emitter then
 			emitters[#emitters + 1] = emitter
+			entities[#entities + 1] = entity
 		end
 	end
-	return emitters
+	return emitters, entities
 end
 
 -- Totals over a list of emitters, rounded the way the base entity windows
@@ -38,6 +41,20 @@ function core.sumEmissions(emitters)
 		pollution = core.round(pollution),
 		count = count,
 	}
+end
+
+-- Whether a window shows the card, and why (the probe reports the reason).
+-- No emitter at all (a modded asset without emission metadata, a station
+-- group of small stops only) shows no card rather than a misleading
+-- "0 / 0"; emitters that are at 0 right now still show it.
+function core.cardDecision(exists, totals)
+	if not exists then
+		return false, "no-entity"
+	end
+	if totals.count == 0 then
+		return false, "no-emitter"
+	end
+	return true, "emitter"
 end
 
 -- usePlugins (gui_react_util.tl) passes a react ref as the first argument

@@ -27,7 +27,10 @@ class PackageTest(unittest.TestCase):
                      "_metadata/0.png", "content/gui/ipd.res.lua",
                      "content/gui/ipd.script.lua", "content/gui/ipd_core.lua",
                      "content/gui/ipd_maintenance.res.lua",
-                     "content/gui/ipd_warehouse.res.lua"):
+                     "content/gui/ipd_warehouse.res.lua",
+                     "content/gui/ipd_station_group.res.lua",
+                     "content/gui/ipd_read.lua",
+                     "content/remote_probe_ext.lua"):
             self.assertIn(want, names)
         for name in names:
             self.assertFalse(name.startswith(("docs/", "tests/", "tools/",
