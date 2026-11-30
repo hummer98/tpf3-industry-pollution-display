@@ -7,6 +7,8 @@ mod's `revision` in `mod.json` is MAJOR * 10000 + MINOR * 100 + PATCH.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-01
+
 ### Added
 - Stations: the same noise and pollution card in the station window, at the
   top, right under the notifications. It shows the emission of the station;
