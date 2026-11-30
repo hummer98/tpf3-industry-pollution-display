@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to Industry Pollution Display are recorded here. The
+All notable changes to Noise & Pollution Display are recorded here. The
 format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 the mod uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The
 mod's `revision` in `mod.json` is MAJOR * 10000 + MINOR * 100 + PATCH.
@@ -17,6 +17,8 @@ mod's `revision` in `mod.json` is MAJOR * 10000 + MINOR * 100 + PATCH.
 
 ### Changed
 - The summary and the description in every language name warehouses too.
+- Renamed to Noise & Pollution Display, since it now covers depots and
+  warehouses too. The mod's name is the same English name in every language.
 
 ## [1.0.1] - 2026-11-22
 

@@ -1,6 +1,8 @@
-# Industry Pollution Display (Transport Fever 3)
+# Noise & Pollution Display (Transport Fever 3)
 
 [日本語は下にあります](#日本語)
+
+Formerly *Industry Pollution Display* (renamed in 1.1.0).
 
 Adds a card with the current noise and pollution to the windows of
 industries, warehouses, depots and maintenance buildings. The game shows these numbers
@@ -124,7 +126,7 @@ Tool tests: `python3 -m unittest discover -s tests`.
 
 ## 日本語
 
-# 産業パネルに公害表示（Transport Fever 3）
+# Noise & Pollution Display（Transport Fever 3）
 
 産業・貨物倉庫・車庫・メンテナンス用建物のウィンドウに、現在の騒音と公害を示すカードを追加します。ゲームは車両や本社ではこの数値を出しますが、町の近くに建てる前にいちばん確かめたい建物では出しません。
 

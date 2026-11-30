@@ -751,7 +751,7 @@ test("_metadata/modinfo.json: readable name, summary, author, tag", function()
 	eq(table.concat(keys, ","), "authors,description,name,summary,tags,url")
 	-- English only (user, 2026-11-22: no Japanese in mod titles); the
 	-- translations stay in strings.json and the description
-	eq(info.name, "Industry Pollution Display")
+	eq(info.name, "Noise & Pollution Display")
 	assert(not info.name:find("[\128-\255]"), "name must be ASCII / English only")
 	eq(info.name, readJson("strings.json").en.mod_name, "name = the English mod_name")
 	-- mod.io limits, counted in characters (UTF-8 lead bytes)
@@ -865,8 +865,12 @@ test("strings.json: name and description in every game language, matching modinf
 		eq(body:sub(1, #t.mod_desc), t.mod_desc, lang .. " description")
 	end
 	for lang in pairs(langs) do assert(known[lang], "unknown language " .. lang) end
-	eq(langs.en.mod_name, "Industry Pollution Display")
-	eq(langs.ja.mod_name, "産業パネルに公害表示")
+	-- renamed in 1.1.0 (the card is no longer for industries only); the
+	-- English name in every language, like the mod list title (no
+	-- translated names, user 2026-11-22 / 2026-11-30)
+	for lang in pairs(langs) do
+		eq(langs[lang].mod_name, "Noise & Pollution Display", lang .. " name")
+	end
 end)
 
 local function readFile(rel)
@@ -885,9 +889,11 @@ end)
 
 test("README: both languages, install folder, clone URL, licence", function()
 	local md = readFile("README.md")
-	assert(md:find("^# Industry Pollution Display"), "English title first")
+	assert(md:find("^# Noise & Pollution Display %(Transport Fever 3%)\n"), "English title first")
 	assert(md:find("\n## 日本語\n", 1, true), "Japanese part")
-	assert(md:find("# 産業パネルに公害表示", 1, true), "Japanese title")
+	assert(md:find("\n# Noise & Pollution Display（Transport Fever 3）\n", 1, true), "Japanese title")
+	-- the old name once, so people searching for it find the mod
+	eq(select(2, md:gsub("Industry Pollution Display", "")), 1, "old name once")
 	assert(md:find("git clone " .. GITHUB .. ".git hummer_industry_pollution_display_1", 1, true), "clone command")
 	local n = select(2, md:gsub("%[MIT%]%(LICENSE%) © 2026 hummer", ""))
 	eq(n, 2, "licence line in each language")
